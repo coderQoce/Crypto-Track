@@ -77,7 +77,7 @@ const Home = () => {
         <div className="hero-section text-center mb-5">
           <div className="d-flex align-items-center justify-content-center mb-3">
             <BsCurrencyBitcoin className="text-primary me-2" size={32} />
-            <h1 className="h2 mb-0 fw-bold">Crypto Dashboard</h1>
+            <h1 className="h2 mb-0 fw-bold">Crypto Tracker</h1>
           </div>
           <p className="text-muted mb-4">Track, analyze, and stay updated with the cryptocurrency market</p>
           
