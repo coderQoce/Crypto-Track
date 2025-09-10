@@ -1,18 +1,16 @@
-// src/pages/Dashboard.js
+
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Line, Doughnut } from "react-chartjs-2";
+import { Line } from "react-chartjs-2";
 import "chart.js/auto";
-import { FaThumbtack, FaChartLine, FaNewspaper, FaExchangeAlt } from "react-icons/fa";
-import { GiProfit } from "react-icons/gi";
-import { BsGraphUp, BsGraphDown } from "react-icons/bs";
+import { FaThumbtack, FaBell, FaSignOutAlt, FaSearch } from "react-icons/fa";
+import { BsGraphUp, BsGraphDown, BsCurrencyBitcoin } from "react-icons/bs";
 
 const Dashboard = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState("dashboard");
   const [user] = useState({ username: "JohnDoe", email: "johndoe@example.com" });
 
-  // Watchlist
+
   const [watchlist, setWatchlist] = useState([
     { id: "bitcoin", name: "Bitcoin", symbol: "BTC", image: "https://assets.coingecko.com/coins/images/1/large/bitcoin.png", price: 0, change24h: 0 },
     { id: "ethereum", name: "Ethereum", symbol: "ETH", image: "https://assets.coingecko.com/coins/images/279/large/ethereum.png", price: 0, change24h: 0 },
@@ -20,50 +18,51 @@ const Dashboard = () => {
     { id: "dogecoin", name: "Dogecoin", symbol: "DOGE", image: "https://assets.coingecko.com/coins/images/5/large/dogecoin.png", price: 0, change24h: 0 },
   ]);
 
-  // Portfolio
-  const [portfolio, setPortfolio] = useState([
-    { id: "bitcoin", name: "Bitcoin", symbol: "BTC", image: "https://assets.coingecko.com/coins/images/1/large/bitcoin.png", quantity: 0.5, buyPrice: 38000 },
-    { id: "ethereum", name: "Ethereum", symbol: "ETH", image: "https://assets.coingecko.com/coins/images/279/large/ethereum.png", quantity: 5, buyPrice: 2500 },
-  ]);
-
-  const [portfolioValue, setPortfolioValue] = useState(0);
-  const [totalInvestment, setTotalInvestment] = useState(0);
-  const [portfolioChange, setPortfolioChange] = useState(0);
-
-  // Alerts
+  
   const [alerts, setAlerts] = useState([]);
   const [newAlertCoin, setNewAlertCoin] = useState("");
   const [newAlertPrice, setNewAlertPrice] = useState("");
   const [selectedCoin, setSelectedCoin] = useState(null);
 
-  // UI state
-  const [suggestions, setSuggestions] = useState([]);
+ 
   const [pinnedCoin, setPinnedCoin] = useState(null);
-  const [news, setNews] = useState([]);
-  const [comparisonCoins, setComparisonCoins] = useState([]);
   const [marketSentiment, setMarketSentiment] = useState(72);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // Fetch live prices
+
   useEffect(() => {
     const fetchPrices = async () => {
       try {
+        setIsLoading(true);
         const ids = watchlist.map(c => c.id).join(",");
         const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true`);
         const data = await res.json();
-        const updated = watchlist.map(c => ({
-          ...c,
-          price: data[c.id]?.usd || 0,
-          change24h: data[c.id]?.usd_24h_change || 0,
-        }));
-        setWatchlist(updated);
 
+        const updatedWatchlist = watchlist.map(coin => ({
+          ...coin,
+          price: data[coin.id]?.usd || 0,
+          change24h: data[coin.id]?.usd_24h_change || 0
+        }));
+        setWatchlist(updatedWatchlist);
+
+        
         if (pinnedCoin) {
-          setPinnedCoin(updated.find(c => c.id === pinnedCoin.id));
+          const updatedPinned = updatedWatchlist.find(c => c.id === pinnedCoin.id);
+          setPinnedCoin(updatedPinned);
         }
 
-        calculatePortfolio(updated);
+      
+        setAlerts(prevAlerts => 
+          prevAlerts.map(alert => {
+            const updatedCoin = updatedWatchlist.find(c => c.id === alert.id);
+            return updatedCoin ? { ...alert, price: updatedCoin.price } : alert;
+          })
+        );
+        
+        setTimeout(() => setIsLoading(false), 500);
       } catch (err) {
-        console.error(err);
+        console.error("Error fetching prices:", err);
+        setIsLoading(false);
       }
     };
 
@@ -72,225 +71,134 @@ const Dashboard = () => {
     return () => clearInterval(interval);
   }, [watchlist, pinnedCoin]);
 
-  // Portfolio calculation
-  const calculatePortfolio = (coins) => {
-    let totalValue = 0;
-    let totalInvested = 0;
-
-    const updatedPortfolio = portfolio.map(item => {
-      const coin = coins.find(c => c.id === item.id) || { price: 0 };
-      const currentValue = coin.price * item.quantity;
-      const invested = item.buyPrice * item.quantity;
-      totalValue += currentValue;
-      totalInvested += invested;
-
-      return {
-        ...item,
-        currentPrice: coin.price,
-        value: currentValue,
-        profit: currentValue - invested,
-        change: invested ? ((coin.price - item.buyPrice) / item.buyPrice) * 100 : 0
-      };
-    });
-
-    setPortfolioValue(totalValue);
-    setTotalInvestment(totalInvested);
-    setPortfolioChange(totalInvested ? ((totalValue - totalInvested) / totalInvested) * 100 : 0);
-  };
-
-  // Autocomplete suggestions
-  useEffect(() => {
-    if (!newAlertCoin) {
-      setSuggestions([]);
-      setSelectedCoin(null);
-      return;
-    }
-    const filtered = watchlist.filter(
-      c => c.name.toLowerCase().includes(newAlertCoin.toLowerCase()) || c.symbol.toLowerCase().includes(newAlertCoin.toLowerCase())
-    );
-    setSuggestions(filtered);
-  }, [newAlertCoin, watchlist]);
-
-  // Placeholder news
-  useEffect(() => {
-    setNews([
-      { title: "Bitcoin Reaches New All-Time High", source: "CryptoNews", url: "#" },
-      { title: "Ethereum 2.0 Upgrade Nears Completion", source: "Blockchain Daily", url: "#" },
-      { title: "Elon Musk Tweets About Dogecoin Again", source: "Twitter", url: "#" },
-      { title: "New Regulations Proposed for Crypto Exchanges", source: "Financial Times", url: "#" },
-    ]);
-  }, []);
-
   const handleLogout = () => {
     localStorage.removeItem("token");
     navigate("/login");
   };
 
-  const handleSelectSuggestion = (coin) => {
-    setSelectedCoin(coin);
-    setNewAlertCoin(coin.name);
-    setNewAlertPrice(coin.price);
-    setSuggestions([]);
-  };
-
   const handleAddAlert = () => {
-    if (!selectedCoin && !newAlertCoin) return;
-    const coin = selectedCoin || watchlist.find(c => c.name.toLowerCase() === newAlertCoin.toLowerCase());
-    if (!coin || !newAlertPrice) return;
-    setAlerts(prev => [...prev, { ...coin, alertPrice: Number(newAlertPrice), price: coin.price }]);
+    if (!newAlertCoin || !newAlertPrice) return;
+    
+   
+    const coin = watchlist.find(c => 
+      c.name.toLowerCase() === newAlertCoin.toLowerCase() || 
+      c.symbol.toLowerCase() === newAlertCoin.toLowerCase()
+    );
+    
+    if (!coin) return;
+    
+    setAlerts(prev => [
+      ...prev,
+      { 
+        id: coin.id,
+        name: coin.name, 
+        symbol: coin.symbol, 
+        image: coin.image,
+        alertPrice: parseFloat(newAlertPrice), 
+        price: coin.price, 
+        triggered: false 
+      }
+    ]);
     setNewAlertCoin("");
     setNewAlertPrice("");
-    setSelectedCoin(null);
   };
 
-  const pinCoin = (coin) => setPinnedCoin(coin);
-
-  const addToComparison = (coin) => {
-    if (!comparisonCoins.find(c => c.id === coin.id)) {
-      setComparisonCoins(prev => [...prev, coin]);
-    }
+  const removeAlert = (index) => {
+    setAlerts(prev => prev.filter((_, i) => i !== index));
   };
 
-  // Pinned coin chart data
+  const pinCoin = coin => setPinnedCoin(coin);
+
   const chartData = pinnedCoin ? {
     labels: ['Day 1', 'Day 2', 'Day 3', 'Day 4', 'Day 5', 'Day 6', 'Today'],
-    datasets: [{
-      label: `${pinnedCoin.symbol} Price`,
-      data: [
-        pinnedCoin.price * 0.85, 
-        pinnedCoin.price * 0.87, 
-        pinnedCoin.price * 0.92, 
-        pinnedCoin.price * 0.96, 
-        pinnedCoin.price * 0.98, 
-        pinnedCoin.price * 0.99, 
-        pinnedCoin.price
-      ],
-      fill: true,
-      backgroundColor: "rgba(13, 110, 253, 0.2)",
-      borderColor: "#0d6efd",
-      tension: 0.4,
-      pointRadius: 3,
-      pointBackgroundColor: "#0d6efd",
-    }]
+    datasets: [
+      {
+        label: `${pinnedCoin.symbol} Price`,
+        data: [
+          pinnedCoin.price * 0.85, 
+          pinnedCoin.price * 0.87, 
+          pinnedCoin.price * 0.92, 
+          pinnedCoin.price * 0.96, 
+          pinnedCoin.price * 0.98, 
+          pinnedCoin.price * 0.99, 
+          pinnedCoin.price
+        ],
+        fill: true,
+        backgroundColor: "rgba(13, 110, 253, 0.2)",
+        borderColor: "#0d6efd",
+        tension: 0.4,
+        pointRadius: 3,
+      },
+    ],
   } : null;
 
-  const allocationData = {
-    labels: portfolio.map(item => item.symbol),
-    datasets: [{
-      data: portfolio.map(item => item.value || 0),
-      backgroundColor: ['#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF', '#FF9F40'],
-    }]
-  };
-
   return (
-    <div className="container py-4">
-      {/* Header */}
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <h2>Crypto Dashboard</h2>
-        <div>
-          <span className="me-3">Welcome, <strong>{user.username}</strong></span>
-          <button className="btn btn-outline-danger btn-sm" onClick={handleLogout}>Logout</button>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <ul className="nav nav-tabs mb-4">
-        <li className="nav-item">
-          <button className={`nav-link ${activeTab==="dashboard"?"active":""}`} onClick={()=>setActiveTab("dashboard")}>
-            <FaChartLine /> Dashboard
-          </button>
-        </li>
-        <li className="nav-item">
-          <button className={`nav-link ${activeTab==="portfolio"?"active":""}`} onClick={()=>setActiveTab("portfolio")}>
-            <GiProfit /> Portfolio
-          </button>
-        </li>
-        <li className="nav-item">
-          <button className={`nav-link ${activeTab==="news"?"active":""}`} onClick={()=>setActiveTab("news")}>
-            <FaNewspaper /> News
-          </button>
-        </li>
-        <li className="nav-item">
-          <button className={`nav-link ${activeTab==="compare"?"active":""}`} onClick={()=>setActiveTab("compare")}>
-            <FaExchangeAlt /> Compare
-          </button>
-        </li>
-      </ul>
-
-      {/* Tab Content */}
-      {activeTab === "dashboard" && (
-        <div className="row">
-          {/* Watchlist */}
-          <div className="col-md-8">
-            <div className="card mb-4">
-              <div className="card-header">
-                <h5>Watchlist</h5>
-              </div>
-              <div className="card-body row row-cols-2 g-3">
-                {watchlist.map(coin => (
-                  <div key={coin.id} className="col">
-                    <div className="card p-2 d-flex flex-row align-items-center justify-content-between">
-                      <div className="d-flex align-items-center gap-2">
-                        <img src={coin.image} alt={coin.name} width="30" height="30" />
-                        <div>
-                          <div>{coin.symbol}</div>
-                          <small>{coin.name}</small>
-                        </div>
-                      </div>
-                      <div className="text-end">
-                        <div>${coin.price.toLocaleString(undefined, { minimumFractionDigits:2, maximumFractionDigits:2 })}</div>
-                        <div className={coin.change24h>=0?"text-success":"text-danger"}>
-                          {coin.change24h>=0?"+":""}{coin.change24h.toFixed(2)}%
-                        </div>
-                        <button className="btn btn-sm btn-outline-primary mt-1" onClick={()=>pinCoin(coin)}>
-                          <FaThumbtack />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+    <div className="dashboard-container">
+   
+      <header className="dashboard-header bg-dark text-white p-3">
+        <div className="container">
+          <div className="d-flex justify-content-between align-items-center">
+            <div className="d-flex align-items-center">
+              <BsCurrencyBitcoin className="fs-3 text-primary me-2" />
+              <h1 className="h4 mb-0 fw-bold">CryptoDashboard</h1>
             </div>
-
-            {/* Pinned Coin Chart */}
-            {pinnedCoin && (
-              <div className="card mb-4">
-                <div className="card-header">
-                  <h5>{pinnedCoin.name} Price Chart</h5>
-                </div>
-                <div className="card-body">
-                  <Line data={chartData} options={{ responsive:true, plugins:{legend:{display:false}}}}/>
-                </div>
-              </div>
-            )}
+            <div className="d-flex align-items-center">
+              <span className="me-3">Welcome, <strong>{user.username}</strong></span>
+              <button className="btn btn-sm btn-outline-light" onClick={handleLogout}>
+                <FaSignOutAlt className="me-1" /> Logout
+              </button>
+            </div>
           </div>
+        </div>
+      </header>
 
-          {/* Alerts and Portfolio Summary */}
-          <div className="col-md-4">
-            {/* Price Alerts */}
+      <div className="container py-4">
+        <div className="row">
+          <div className="col-lg-8">
+          
             <div className="card mb-4">
-              <div className="card-header"><h5>Price Alerts</h5></div>
+              <div className="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 className="card-title mb-0">Market Overview</h5>
+                <span className="badge bg-secondary">
+                  Sentiment: 
+                  <span className={marketSentiment > 50 ? "text-success ms-1" : "text-danger ms-1"}>
+                    {marketSentiment > 50 ? "Greed" : "Fear"} ({marketSentiment})
+                  </span>
+                </span>
+              </div>
               <div className="card-body">
-                <div className="mb-2">
-                  <input type="text" className="form-control mb-2" placeholder="Coin" value={newAlertCoin} onChange={e=>setNewAlertCoin(e.target.value)} />
-                  {suggestions.length>0 && (
-                    <ul className="list-group position-absolute w-100 z-3">
-                      {suggestions.map(c=>(
-                        <li key={c.id} className="list-group-item list-group-item-action" style={{cursor:'pointer'}} onClick={()=>handleSelectSuggestion(c)}>
-                          {c.name} ({c.symbol}) - ${c.price.toLocaleString()}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <input type="number" className="form-control mb-2" placeholder="Alert Price" value={newAlertPrice} onChange={e=>setNewAlertPrice(e.target.value)} />
-                  <button className="btn btn-primary w-100" onClick={handleAddAlert}>Set Alert</button>
-                </div>
-                <div>
-                  {alerts.map((alert,i)=>(
-                    <div key={i} className="d-flex justify-content-between border p-2 mb-2 rounded">
-                      <div><strong>{alert.symbol}</strong> Alert: ${alert.alertPrice}</div>
-                      <div className={alert.price>=alert.alertPrice?"text-success":"text-danger"}>
-                        Current: ${alert.price.toLocaleString()}
+                <div className="row row-cols-1 row-cols-md-2 g-3">
+                  {watchlist.map(coin => (
+                    <div key={coin.id} className="col">
+                      <div className={`card h-100 ${pinnedCoin?.id === coin.id ? 'border-primary' : ''}`}>
+                        <div className="card-body">
+                          <div className="d-flex justify-content-between align-items-start mb-2">
+                            <div className="d-flex align-items-center">
+                              <img src={coin.image} alt={coin.name} width="32" height="32" className="me-2" />
+                              <div>
+                                <h6 className="mb-0 fw-bold">{coin.symbol}</h6>
+                                <small className="text-muted">{coin.name}</small>
+                              </div>
+                            </div>
+                            <button 
+                              className={`btn btn-sm ${pinnedCoin?.id === coin.id ? 'btn-primary' : 'btn-outline-primary'}`}
+                              onClick={() => pinCoin(coin)}
+                            >
+                              <FaThumbtack />
+                            </button>
+                          </div>
+                          <div className="d-flex justify-content-between align-items-end">
+                            <div className="h5 mb-0 fw-bold">
+                              ${coin.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </div>
+                            <div className={coin.change24h >= 0 ? "text-success" : "text-danger"}>
+                              <span className="d-flex align-items-center fw-bold">
+                                {coin.change24h >= 0 ? <BsGraphUp className="me-1" /> : <BsGraphDown className="me-1" />}
+                                {Math.abs(coin.change24h).toFixed(2)}%
+                              </span>
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -298,20 +206,176 @@ const Dashboard = () => {
               </div>
             </div>
 
-            {/* Portfolio Summary */}
-            <div className="card">
-              <div className="card-header"><h5>Portfolio Summary</h5></div>
+         
+            {pinnedCoin && (
+              <div className="card mb-4">
+                <div className="card-header bg-white">
+                  <div className="d-flex align-items-center">
+                    <img src={pinnedCoin.image} alt={pinnedCoin.name} width="24" height="24" className="me-2" />
+                    <h5 className="mb-0">{pinnedCoin.name} ({pinnedCoin.symbol}) Price Chart</h5>
+                  </div>
+                </div>
+                <div className="card-body">
+                  <Line 
+                    data={chartData} 
+                    options={{ 
+                      responsive: true,
+                      plugins: {
+                        legend: {
+                          display: false
+                        }
+                      }
+                    }} 
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="col-lg-4">
+          
+            <div className="card mb-4">
+              <div className="card-header bg-white">
+                <h5 className="card-title mb-0 d-flex align-items-center">
+                  <FaBell className="me-2 text-warning" /> Price Alerts
+                </h5>
+              </div>
               <div className="card-body">
-                <div className="mb-2">Total Value: ${portfolioValue.toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2})}</div>
-                <div className={portfolioChange>=0?"text-success":"text-danger"}>Change: {portfolioChange>=0?"+":""}{portfolioChange.toFixed(2)}%</div>
-                <div className={portfolioValue>=totalInvestment?"text-success":"text-danger"}>P/L: ${(portfolioValue-totalInvestment).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</div>
+                <div className="mb-3">
+                  <label className="form-label fw-semibold">Coin</label>
+                  <div className="input-group">
+                    <span className="input-group-text">
+                      <FaSearch />
+                    </span>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="Enter coin name..."
+                      value={newAlertCoin}
+                      onChange={e => setNewAlertCoin(e.target.value)}
+                      list="coin-suggestions"
+                    />
+                    <datalist id="coin-suggestions">
+                      {watchlist.map(coin => (
+                        <option key={coin.id} value={coin.name} />
+                      ))}
+                    </datalist>
+                  </div>
+                </div>
+                <div className="mb-3">
+                  <label className="form-label fw-semibold">Alert Price ($)</label>
+                  <input
+                    type="number"
+                    className="form-control"
+                    placeholder="Enter price..."
+                    value={newAlertPrice}
+                    onChange={e => setNewAlertPrice(e.target.value)}
+                    step="0.0001"
+                  />
+                </div>
+                <button 
+                  className="btn btn-primary w-100"
+                  onClick={handleAddAlert}
+                  disabled={!newAlertCoin || !newAlertPrice}
+                >
+                  Set Alert
+                </button>
+
+                <div className="mt-4">
+                  <h6 className="mb-3 border-bottom pb-2">Active Alerts</h6>
+                  {alerts.length === 0 ? (
+                    <p className="text-muted text-center py-3">No alerts set</p>
+                  ) : (
+                    alerts.map((alert, idx) => (
+                      <div key={idx} className={`card mb-3 ${alert.price >= alert.alertPrice ? "border-success" : "border-primary"}`}>
+                        <div className="card-body py-2">
+                          <div className="d-flex justify-content-between align-items-start">
+                            <div className="flex-grow-1">
+                              <div className="d-flex align-items-center mb-1">
+                                <img src={alert.image} alt={alert.name} width="24" height="24" className="me-2" />
+                                <strong>{alert.symbol}</strong>
+                                <button 
+                                  className="btn btn-sm btn-link text-danger ms-auto"
+                                  onClick={() => removeAlert(idx)}
+                                  title="Remove alert"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                              <div className="d-flex justify-content-between">
+                                <div>
+                                  <small className="text-muted">Alert at: ${alert.alertPrice.toFixed(4)}</small>
+                                </div>
+                                <div>
+                                  <small className="text-muted">Current: ${alert.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}</small>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                          <div className={`text-center mt-2 fw-bold ${alert.price >= alert.alertPrice ? "text-success" : "text-primary"}`}>
+                            {alert.price >= alert.alertPrice ? "Target Reached! 🎯" : "Waiting for target"}
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+
+          
+            <div className="card">
+              <div className="card-header bg-white">
+                <h5 className="card-title mb-0">Market Statistics</h5>
+              </div>
+              <div className="card-body">
+                <div className="d-grid gap-3">
+                  <div className="d-flex justify-content-between align-items-center">
+                    <div className="text-muted">Total Market Cap</div>
+                    <div className="fw-bold">$2.5T</div>
+                  </div>
+                  <div className="d-flex justify-content-between align-items-center">
+                    <div className="text-muted">24h Volume</div>
+                    <div className="fw-bold">$120B</div>
+                  </div>
+                  <div className="d-flex justify-content-between align-items-center">
+                    <div className="text-muted">BTC Dominance</div>
+                    <div className="fw-bold">42.5%</div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      )}
+      </div>
 
-      {/* Other tabs (portfolio, news, compare) can follow same Bootstrap card/grid layout */}
+   
+      <style jsx>{`
+        .dashboard-container {
+          min-height: 100vh;
+          background-color: #f8f9fa;
+        }
+        
+        .dashboard-header {
+          border-bottom: 1px solid rgba(0,0,0,0.1);
+        }
+        
+        .card {
+          border: 1px solid rgba(0,0,0,0.125);
+          border-radius: 8px;
+          box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        
+        .card-header {
+          border-bottom: 1px solid rgba(0,0,0,0.1);
+          background-color: #f8f9fa;
+        }
+        
+        .table th {
+          border-top: none;
+          font-weight: 600;
+        }
+      `}</style>
     </div>
   );
 };
